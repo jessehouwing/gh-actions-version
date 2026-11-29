@@ -266,6 +266,7 @@ func configFromReport(in report.Config) (state.Config, error) {
 	out := state.Config{CheckMinorVersion: in.CheckMinorVersion, CheckReleases: in.CheckReleases,
 		CheckImmutability: in.CheckReleaseImmutability, CheckMarketplace: in.CheckMarketplace,
 		IgnorePreviewReleases: in.IgnorePreviewReleases, FloatingVersionsUse: in.FloatingVersionsUse,
+		VersionRefPrefixes:          append([]string(nil), in.VersionRefPrefixes...),
 		AllowDestructiveTagDeletion: in.AllowDestructiveTagDeletion, IgnoreVersions: append([]string{}, in.IgnoreVersions...),
 		IgnoreEntries: append([]state.IgnoreEntry(nil), in.IgnoreEntries...),
 		Rules:         map[string]state.RulePolicy{}, Sources: map[string]string{}}

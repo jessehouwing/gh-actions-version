@@ -30,7 +30,7 @@ func (f *fakeClient) DeleteRef(_ context.Context, ref string) state.RefResult {
 	return state.RefResult{Success: !f.failRefs}
 }
 
-func (f *fakeClient) CreateReleaseWithLatest(context.Context, string, bool, *bool) (state.ReleaseResult, error) {
+func (f *fakeClient) CreateReleaseWithLatest(context.Context, string, bool, *bool, string) (state.ReleaseResult, error) {
 	if f.createRelease.Unfixable {
 		return f.createRelease, state.ErrUnfixable
 	}

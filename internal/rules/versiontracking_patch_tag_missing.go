@@ -30,7 +30,7 @@ func init() {
 				}
 			}
 			for _, v := range refs {
-				if v.Version == "latest" {
+				if v.IsLatest && !v.IsIgnored {
 					floating = append(floating, v)
 				}
 			}
@@ -47,17 +47,19 @@ func init() {
 			var out []any
 			for _, f := range floating {
 				switch {
-				case f.Version == "latest":
-					if !hasPatch(func(*state.VersionRef) bool { return true }) {
-						out = append(out, patchItem{Floating: f, Expected: "v1.0.0"})
+				case f.IsLatest:
+					if !hasPatch(func(v *state.VersionRef) bool { return v.Family == f.Family }) {
+						out = append(out, patchItem{Floating: f, Expected: f.Family + "v1.0.0"})
 					}
 				case f.IsMajor:
-					if !hasPatch(func(v *state.VersionRef) bool { return v.Major == f.Major }) {
-						out = append(out, patchItem{Floating: f, Expected: fmt.Sprintf("v%d.0.0", f.Major)})
+					if !hasPatch(func(v *state.VersionRef) bool { return v.Family == f.Family && v.Major == f.Major }) {
+						out = append(out, patchItem{Floating: f, Expected: fmt.Sprintf("%sv%d.0.0", f.Family, f.Major)})
 					}
 				case f.IsMinor:
-					if !hasPatch(func(v *state.VersionRef) bool { return v.Major == f.Major && v.Minor == f.Minor }) {
-						out = append(out, patchItem{Floating: f, Expected: fmt.Sprintf("v%d.%d.0", f.Major, f.Minor)})
+					if !hasPatch(func(v *state.VersionRef) bool {
+						return v.Family == f.Family && v.Major == f.Major && v.Minor == f.Minor
+					}) {
+						out = append(out, patchItem{Floating: f, Expected: fmt.Sprintf("%sv%d.%d.0", f.Family, f.Major, f.Minor)})
 					}
 				}
 			}

@@ -11,8 +11,7 @@ import (
 var (
 	patchTagStrictRe = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)$`)
 	patchTagPrefixRe = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)`)
-	majorTagRe       = regexp.MustCompile(`^v(\d+)$`)
-	minorTagRe       = regexp.MustCompile(`^v(\d+)\.(\d+)$`)
+	anyPatchTagRe    = regexp.MustCompile(`^(?:[^/]+/)*v\d+\.\d+\.\d+$`)
 )
 
 func parsePatchTag(tag string) (major, minor, patch int, ok bool) {
@@ -24,6 +23,14 @@ func parsePatchTag(tag string) (major, minor, patch int, ok bool) {
 	minor, _ = strconv.Atoi(m[2])
 	patch, _ = strconv.Atoi(m[3])
 	return major, minor, patch, true
+}
+
+func isPatchReleaseTag(tag string) bool {
+	ref := state.NewVersionRef(tag, "", "", "")
+	if ref.Family != "" {
+		return ref.IsPatch
+	}
+	return patchTagPrefixRe.MatchString(tag)
 }
 
 func checkEnabled(v string) bool { return v == "error" || v == "warning" }
@@ -68,7 +75,7 @@ func duplicateReleases(st *state.State) []*state.ReleaseInfo {
 	var tags []string
 	groups := map[string][]*state.ReleaseInfo{}
 	for _, r := range st.Releases {
-		if r.IsIgnored || !patchTagStrictRe.MatchString(r.TagName) {
+		if r.IsIgnored || !anyPatchTagRe.MatchString(r.TagName) {
 			continue
 		}
 		if _, seen := groups[r.TagName]; !seen {

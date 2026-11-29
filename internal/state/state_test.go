@@ -87,6 +87,24 @@ func TestVersionRef(t *testing.T) {
 	})
 }
 
+func TestPathPrefixedVersionRef(t *testing.T) {
+	for _, tt := range []struct {
+		name                string
+		major, minor, patch bool
+	}{
+		{"build/v1", true, false, false},
+		{"build/nested/v1.2", false, true, false},
+		{"build/nested/v1.2.3", false, false, true},
+		{"build/v1.2.3-beta", false, false, false},
+		{"feature/1.2.3", false, false, false},
+	} {
+		ref := NewVersionRef(tt.name, "refs/tags/"+tt.name, "sha", TypeTag)
+		if ref.IsMajor != tt.major || ref.IsMinor != tt.minor || ref.IsPatch != tt.patch {
+			t.Errorf("%s: unexpected classification: %+v", tt.name, ref)
+		}
+	}
+}
+
 func TestReleaseInfo(t *testing.T) {
 	str := func(r ReleaseInfo) string { return r.String() }
 	t.Run("shows draft status", func(t *testing.T) {

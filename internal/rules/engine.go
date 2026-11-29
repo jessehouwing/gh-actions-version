@@ -134,6 +134,9 @@ func ruleView(st *state.State, cfg *state.Config, rule *Rule, checkedAt time.Tim
 	refs := func(in []*state.VersionRef) []*state.VersionRef {
 		out := make([]*state.VersionRef, 0, len(in))
 		for _, ref := range in {
+			if !cfg.AllowsFamily(ref.Family) {
+				continue
+			}
 			copy := *ref
 			copy.IsIgnored = copy.IsIgnored || view.MatchesIgnore(copy.Version, "all", rule.Name, view.ActiveFindings...)
 			out = append(out, &copy)
@@ -144,7 +147,8 @@ func ruleView(st *state.State, cfg *state.Config, rule *Rule, checkedAt time.Tim
 	view.Releases = make([]*state.ReleaseInfo, 0, len(st.Releases))
 	for _, release := range st.Releases {
 		copy := *release
-		copy.IsIgnored = copy.IsIgnored || view.MatchesIgnore(copy.TagName, "all", rule.Name, view.ActiveFindings...)
+		family := state.NewVersionRef(copy.TagName, "", "", "").Family
+		copy.IsIgnored = copy.IsIgnored || !cfg.AllowsFamily(family) || view.MatchesIgnore(copy.TagName, "all", rule.Name, view.ActiveFindings...)
 		view.Releases = append(view.Releases, &copy)
 	}
 	return &view
@@ -180,15 +184,27 @@ func less(a, b *state.VersionRef) bool {
 }
 
 func HighestPatchForMajor(st *state.State, major int, excludePre bool) *state.VersionRef {
-	return highest(st, func(v *state.VersionRef) bool { return v.Major == major }, excludePre)
+	return highestPatchForMajor(st, "", major, excludePre)
 }
 
 func HighestPatchForMinor(st *state.State, major, minor int, excludePre bool) *state.VersionRef {
-	return highest(st, func(v *state.VersionRef) bool { return v.Major == major && v.Minor == minor }, excludePre)
+	return highestPatchForMinor(st, "", major, minor, excludePre)
+}
+
+func highestPatchForMajor(st *state.State, family string, major int, excludePre bool) *state.VersionRef {
+	return highest(st, func(v *state.VersionRef) bool { return v.Family == family && v.Major == major }, excludePre)
+}
+
+func highestPatchForMinor(st *state.State, family string, major, minor int, excludePre bool) *state.VersionRef {
+	return highest(st, func(v *state.VersionRef) bool { return v.Family == family && v.Major == major && v.Minor == minor }, excludePre)
 }
 
 func GlobalHighestPatch(st *state.State, excludePre bool) *state.VersionRef {
-	return highest(st, func(*state.VersionRef) bool { return true }, excludePre)
+	return highestPatchForFamily(st, "", excludePre)
+}
+
+func highestPatchForFamily(st *state.State, family string, excludePre bool) *state.VersionRef {
+	return highest(st, func(v *state.VersionRef) bool { return v.Family == family }, excludePre)
 }
 
 // HighestMinorForMajor returns the highest patch for the major, else the highest minor ref (port of Get-HighestMinorForMajor).
@@ -198,7 +214,7 @@ func HighestMinorForMajor(st *state.State, major int, excludePre bool) *state.Ve
 	}
 	var best *state.VersionRef
 	for _, v := range st.AllRefs() {
-		if v.IsIgnored || st.SelectionIgnored(v.Version) || v.Major != major || !v.IsMinor || (excludePre && IsPrerelease(st, v)) {
+		if v.IsIgnored || st.SelectionIgnored(v.Version) || v.Family != "" || v.Major != major || !v.IsMinor || (excludePre && IsPrerelease(st, v)) {
 			continue
 		}
 		if best == nil || v.Minor > best.Minor {

@@ -210,7 +210,7 @@ func TestTagRulesets(t *testing.T) {
 func TestImmutableReleaseError(t *testing.T) {
 	h := func(status int, body string) error {
 		hn := newHarness(t, func(w http.ResponseWriter, r *http.Request) { jsonResp(w, status, body) })
-		_, err := hn.c.CreateReleaseWithLatest(ctx(), "v1.0.0", false, nil)
+		_, err := hn.c.CreateReleaseWithLatest(ctx(), "v1.0.0", false, nil, "")
 		return err
 	}
 	immut := `{"message":"Validation Failed","errors":[{"resource":"Release","code":"custom","field":"tag_name","message":"tag_name was used by an immutable release"}]}`
@@ -238,7 +238,7 @@ func TestImmutableReleaseError(t *testing.T) {
 	})
 	t.Run("Should mark create release result unfixable", func(t *testing.T) {
 		hn := newHarness(t, func(w http.ResponseWriter, r *http.Request) { jsonResp(w, 422, immut) })
-		res, err := hn.c.CreateReleaseWithLatest(ctx(), "v1.0.0", false, nil)
+		res, err := hn.c.CreateReleaseWithLatest(ctx(), "v1.0.0", false, nil, "")
 		if err == nil || !errors.Is(err, state.ErrUnfixable) || res.Success || !res.Unfixable {
 			t.Fatalf("%+v %v", res, err)
 		}

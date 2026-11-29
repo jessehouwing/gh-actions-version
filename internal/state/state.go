@@ -34,12 +34,14 @@ var semverRe = regexp.MustCompile(`^\d+(\.\d+){0,2}$`)
 // VersionRef is a tag or branch with parsed version info. Suffixes such as -beta are not supported.
 type VersionRef struct {
 	Version   string // e.g. v1.0.0
+	Family    string // path prefix including trailing slash, or empty for root versions
 	Ref       string // e.g. refs/tags/v1.0.0
 	Sha       string
 	Type      string // TypeTag or TypeBranch
 	IsPatch   bool
 	IsMinor   bool
 	IsMajor   bool
+	IsLatest  bool
 	IsIgnored bool
 	Major     int
 	Minor     int
@@ -49,7 +51,21 @@ type VersionRef struct {
 // NewVersionRef parses version and returns the ref.
 func NewVersionRef(version, ref, sha, typ string) *VersionRef {
 	v := &VersionRef{Version: version, Ref: ref, Sha: sha, Type: typ}
-	s := strings.TrimPrefix(version, "v")
+	s := version
+	if i := strings.LastIndexByte(version, '/'); i >= 0 {
+		if i == 0 || strings.Contains(version[:i], "//") {
+			return v
+		}
+		v.Family, s = version[:i+1], version[i+1:]
+		if !strings.HasPrefix(s, "v") && s != "latest" {
+			return v
+		}
+	}
+	if s == "latest" {
+		v.IsLatest = true
+		return v
+	}
+	s = strings.TrimPrefix(s, "v")
 	if !semverRe.MatchString(s) {
 		return v
 	}
@@ -196,6 +212,7 @@ type Config struct {
 	CheckMarketplace      string // error|warning|none
 	IgnorePreviewReleases bool
 	FloatingVersionsUse   string // tags|branches
+	VersionRefPrefixes    []string
 	AutoFix               bool
 	// AllowDestructiveTagDeletion permits deleting a tag whose immutable release was deleted (irreversible).
 	AllowDestructiveTagDeletion bool
@@ -205,6 +222,19 @@ type Config struct {
 	Sources map[string]string
 	// Rules holds the per-rule level/fix policy from action-version.yml, keyed by rule name.
 	Rules map[string]RulePolicy
+}
+
+// AllowsFamily permits root versions and explicitly configured ref prefixes.
+func (c *Config) AllowsFamily(family string) bool {
+	if family == "" {
+		return true
+	}
+	for _, path := range c.VersionRefPrefixes {
+		if family == path+"/" {
+			return true
+		}
+	}
+	return false
 }
 
 type IgnoreEntry struct {
@@ -377,7 +407,7 @@ type Client interface {
 	// Added for the remediation actions.
 
 	// CreateReleaseWithLatest creates a release; makeLatest nil lets GitHub decide. Supersedes CreateRelease for actions.
-	CreateReleaseWithLatest(ctx context.Context, tag string, draft bool, makeLatest *bool) (ReleaseResult, error)
+	CreateReleaseWithLatest(ctx context.Context, tag string, draft bool, makeLatest *bool, targetSha string) (ReleaseResult, error)
 	// ReleaseImmutable reports whether the release for tag is immutable (Test-ReleaseImmutability).
 	ReleaseImmutable(ctx context.Context, tag string) (bool, error)
 	// ImmutableReleasesEnabled returns the repo setting, or nil when it could not be determined.

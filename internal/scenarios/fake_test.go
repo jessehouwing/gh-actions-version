@@ -112,7 +112,7 @@ func (r *repo) load(cfg state.Config) *state.State {
 		var out []*state.VersionRef
 		for _, n := range names {
 			v := state.NewVersionRef(n, prefix+n, m[n], typ)
-			if !v.IsPatch && !v.IsMinor && !v.IsMajor {
+			if !v.IsPatch && !v.IsMinor && !v.IsMajor && !v.IsLatest {
 				continue
 			}
 			v.IsIgnored = version.IsIgnored(n, cfg.IgnoreVersions)
@@ -155,13 +155,16 @@ func (r *repo) DeleteRef(_ context.Context, ref string) state.RefResult {
 }
 
 func (r *repo) CreateRelease(ctx context.Context, tag string, d bool, _ bool) (state.ReleaseResult, error) {
-	return r.CreateReleaseWithLatest(ctx, tag, d, nil)
+	return r.CreateReleaseWithLatest(ctx, tag, d, nil, "")
 }
 
-func (r *repo) CreateReleaseWithLatest(_ context.Context, tag string, d bool, _ *bool) (state.ReleaseResult, error) {
+func (r *repo) CreateReleaseWithLatest(_ context.Context, tag string, d bool, _ *bool, target string) (state.ReleaseResult, error) {
 	r.writes = append(r.writes, fmt.Sprintf("create-release %s draft=%v", tag, d))
 	if r.deletedTags[tag] {
 		return state.ReleaseResult{Unfixable: true, Error: "tag_name was used by an immutable release"}, state.ErrUnfixable
+	}
+	if _, exists := r.tags[tag]; !exists && target != "" {
+		r.tags[tag] = target
 	}
 	var opts []relOpt
 	if d {

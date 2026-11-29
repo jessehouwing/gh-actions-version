@@ -21,7 +21,7 @@ func init() {
 			dupIDs := DuplicateReleaseIDs(st)
 			var items []any
 			for _, r := range st.Releases {
-				if r.IsDraft || r.IsIgnored || !patchTagPrefixRe.MatchString(r.TagName) || containsID(dupIDs, r.ID) {
+				if r.IsDraft || r.IsIgnored || !isPatchReleaseTag(r.TagName) || containsID(dupIDs, r.ID) {
 					continue
 				}
 				items = append(items, r)

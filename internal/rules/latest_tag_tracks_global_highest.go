@@ -22,7 +22,7 @@ func init() {
 		CreateIssue: func(item any, st *state.State, cfg *state.Config) *state.Issue {
 			issue, h := latestIssue("latest_tag_wrong_target", item, st, cfg)
 			if issue != nil {
-				issue.Action = actions.NewUpdateTagAction("latest", h.Sha, true)
+				issue.Action = actions.NewUpdateTagAction(issue.Version, h.Sha, true)
 			}
 			return issue
 		},

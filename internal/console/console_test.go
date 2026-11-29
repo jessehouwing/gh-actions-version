@@ -8,6 +8,18 @@ import (
 	"github.com/jessehouwing/gh-actions-version/internal/report"
 )
 
+func TestVersionLessWithinActionFamily(t *testing.T) {
+	if versionLess("build/v1.9.0", "build/v1.10.0") {
+		t.Fatal("older prefixed versions must not sort before newer ones")
+	}
+	if !versionLess("build/v2.0.0", "build/v1.0.0") {
+		t.Fatal("prefixed versions must be sorted numerically within their family")
+	}
+	if !versionLess("build/v1.0.0", "verify/v99.0.0") {
+		t.Fatal("different families must be grouped by path")
+	}
+}
+
 func sampleReport() report.Report {
 	finding := report.Finding{
 		Rule: "release_should_be_immutable", Finding: "release_not_immutable",

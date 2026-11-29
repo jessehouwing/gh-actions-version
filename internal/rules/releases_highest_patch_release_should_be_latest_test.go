@@ -22,6 +22,16 @@ func TestHighestPatchReleaseShouldBeLatestRule(t *testing.T) {
 		return items[0].(*latestReleaseItem).ExpectedLatest.TagName
 	}
 
+	t.Run("repository latest is selected only from unprefixed releases", func(t *testing.T) {
+		st := rlState(rel("v1.0.0", 1, false, false, false), latest(rel("build/v99.0.0", 2, false, false, false)))
+		if got := expectedTag(t, st); got != "v1.0.0" {
+			t.Fatalf("expected unprefixed release, got %s", got)
+		}
+		if ShouldBeLatestRelease(st, "build/v100.0.0", nil) {
+			t.Fatal("prefixed release must not replace repository latest")
+		}
+	})
+
 	t.Run("Condition - AppliesWhen check-releases", func(t *testing.T) {
 		cases := []struct {
 			name, check string

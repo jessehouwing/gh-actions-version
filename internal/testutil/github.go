@@ -416,6 +416,9 @@ func (g *GitHub) rest(w http.ResponseWriter, req *http.Request, path string, bod
 		notFound()
 	case path == "/releases" && method == "POST":
 		tag := str("tag_name")
+		if _, exists := g.tags[tag]; !exists && str("target_commitish") != "" {
+			g.tags[tag] = str("target_commitish")
+		}
 		draft, _ := in["draft"].(bool)
 		record(fmt.Sprintf("POST /releases %s draft=%v", tag, draft))
 		g.nextID++

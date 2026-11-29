@@ -2,7 +2,7 @@
 
 ## Overview
 
-This rule ensures that the correct release is marked as "latest" in GitHub. The latest release should be the highest non-prerelease, non-draft patch version.
+This rule ensures that the correct release is marked as "latest" in GitHub. The latest release should be the highest non-prerelease, non-draft, unprefixed patch version. GitHub has only one latest release per repository, so path-prefixed action families do not compete for it.
 
 ## CRITICAL: Prerelease Determination
 

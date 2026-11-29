@@ -3,6 +3,7 @@ package scenarios
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/jessehouwing/gh-actions-version/internal/api"
@@ -64,6 +65,73 @@ func TestCheckoutFixture(t *testing.T) {
 	if got := issueCounts(st); got["release_not_immutable"] != 55 ||
 		got["release_missing"] != 2 || got["marketplace_metadata_missing"] != 1 || len(got) != 3 {
 		t.Fatalf("fixture findings = %v, want 55 non-immutable releases, 2 missing releases, 1 missing marketplace metadata", got)
+	}
+}
+
+func TestPathPrefixedRefsLoadedFromAPI(t *testing.T) {
+	g := testutil.NewGitHub(t)
+	g.Tag("abc123", "build/latest", "build/v1", "build/v1.0", "build/v1.0.0")
+	cfg := options.DefaultConfig()
+	cfg.CheckReleases, cfg.CheckImmutability, cfg.CheckMarketplace = "none", "none", "none"
+	cfg.VersionRefPrefixes = []string{"build"}
+	st := loadFixture(t, g, cfg)
+	if len(st.Tags) != 4 || len(st.Issues) != 0 {
+		t.Fatalf("tags=%v findings=%v, want four refs and no findings", st.Tags, issueCounts(st))
+	}
+	cfg.VersionRefPrefixes = nil
+	st = loadFixture(t, g, cfg)
+	if len(st.Tags) != 0 || len(st.Issues) != 0 {
+		t.Fatalf("unconfigured refs were loaded: tags=%v findings=%v", st.Tags, issueCounts(st))
+	}
+}
+
+func TestPathPrefixedRemediationViaAPI(t *testing.T) {
+	g := testutil.NewGitHub(t)
+	g.Tag("old", "build/latest", "build/v1", "build/v1.0", "build/v1.0.0")
+	g.Tag("new", "build/v1.0.1")
+	g.Branch("old", "release/v1.2.3")
+	cfg := options.DefaultConfig()
+	cfg.CheckReleases, cfg.CheckImmutability, cfg.CheckMarketplace = "none", "none", "none"
+	cfg.VersionRefPrefixes = []string{"build"}
+	client := fixtureClient(t, g)
+	st, err := api.Load(context.Background(), client, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules.Run(st, &st.Config, nil)
+	if err := remediation.Fix(context.Background(), st, remediation.Options{Mode: remediation.AutoFix, Client: client}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"build/latest", "build/v1", "build/v1.0"} {
+		if got := g.TagSha(name); got != "new" {
+			t.Errorf("%s = %q, want new; writes=%v", name, got, g.Writes())
+		}
+	}
+	for _, w := range g.Writes() {
+		if strings.Contains(w, "release/") {
+			t.Errorf("unexpected write to release branch: %s", w)
+		}
+	}
+}
+
+func TestPathPrefixedMissingPatchReleaseUsesFloatingCommit(t *testing.T) {
+	g := testutil.NewGitHub(t)
+	g.Tag("floating-sha", "build/v1")
+	cfg := options.DefaultConfig()
+	cfg.CheckImmutability, cfg.CheckMarketplace = "none", "none"
+	cfg.CheckMinorVersion = "none"
+	cfg.VersionRefPrefixes = []string{"build"}
+	client := fixtureClient(t, g)
+	st, err := api.Load(context.Background(), client, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules.Run(st, &st.Config, nil)
+	if err := remediation.Fix(context.Background(), st, remediation.Options{Mode: remediation.AutoFix, Client: client}); err != nil {
+		t.Fatal(err)
+	}
+	if got := g.TagSha("build/v1.0.0"); got != "floating-sha" {
+		t.Fatalf("created patch points to %q, want floating-sha; writes=%v", got, g.Writes())
 	}
 }
 

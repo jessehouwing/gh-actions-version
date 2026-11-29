@@ -54,6 +54,22 @@ func sha(t *testing.T, dir, ref string) string {
 }
 
 func TestLoad(t *testing.T) {
+	t.Run("loads prefixed versions and latest", func(t *testing.T) {
+		dir, c1, _ := newRepo(t)
+		git(t, dir, "tag", "action/v1.2.3", c1)
+		git(t, dir, "branch", "action/latest", c1)
+		st, _, err := Load(ctx, dir, state.Config{CheckReleases: "none", CheckImmutability: "none", CheckMarketplace: "none", VersionRefPrefixes: []string{"action"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.FindVersion("action/v1.2.3", state.TypeTag) == nil || st.FindVersion("action/latest", state.TypeBranch) == nil {
+			t.Fatalf("missing prefixed refs: tags=%v branches=%v", st.Tags, st.Branches)
+		}
+		st, _, err = Load(ctx, dir, state.Config{CheckReleases: "none", CheckImmutability: "none", CheckMarketplace: "none"})
+		if err != nil || st.FindVersion("action/v1.2.3", state.TypeTag) != nil || st.FindVersion("action/latest", state.TypeBranch) != nil {
+			t.Fatalf("unconfigured paths loaded: state=%+v err=%v", st, err)
+		}
+	})
 	t.Run("reads tags (annotated tags peeled), branches, ignores non-version refs and flags ignored versions", func(t *testing.T) {
 		dir, c1, c2 := newRepo(t)
 		git(t, dir, "tag", "v1.0.0", c1)
@@ -223,7 +239,7 @@ func TestDeleteRef(t *testing.T) {
 func TestReleaseMethodsAreSkipped(t *testing.T) {
 	c := New(t.TempDir())
 	t.Run("release writes return an unfixable skipped result", func(t *testing.T) {
-		if r, err := c.CreateReleaseWithLatest(ctx, "v1.0.0", false, nil); err != nil || r.Success || !r.Unfixable {
+		if r, err := c.CreateReleaseWithLatest(ctx, "v1.0.0", false, nil, ""); err != nil || r.Success || !r.Unfixable {
 			t.Fatal("create")
 		}
 		if r, err := c.CreateRelease(ctx, "v1.0.0", false, false); err != nil || r.Success || !r.Unfixable {

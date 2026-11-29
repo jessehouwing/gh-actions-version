@@ -30,30 +30,30 @@ func init() {
 				}
 				hasPatches := false
 				for _, p := range patches {
-					if p.Major == mt.Major {
+					if p.Family == mt.Family && p.Major == mt.Major {
 						hasPatches = true
 						break
 					}
 				}
-				if hasPatches || refExists(st, fmt.Sprintf("v%d.0", mt.Major)) {
+				if hasPatches || refExists(st, fmt.Sprintf("%sv%d.0", mt.Family, mt.Major)) {
 					continue
 				}
-				out = append(out, minorItem{Major: mt.Major, Minor: 0, SourceSha: mt.Sha})
+				out = append(out, minorItem{Family: mt.Family, Major: mt.Major, Minor: 0, SourceSha: mt.Sha})
 			}
 			return out
 		},
 		Check: func(any, *state.State, *state.Config) bool { return false },
 		CreateIssue: func(item any, st *state.State, cfg *state.Config) *state.Issue {
 			it := item.(minorItem)
-			version := fmt.Sprintf("v%d.%d", it.Major, it.Minor)
+			version := fmt.Sprintf("%sv%d.%d", it.Family, it.Major, it.Minor)
 			var targetSha, targetVersion string
-			if hp := HighestPatchForMinor(st, it.Major, it.Minor, cfg.IgnorePreviewReleases); hp != nil {
+			if hp := highestPatchForMinor(st, it.Family, it.Major, it.Minor, cfg.IgnorePreviewReleases); hp != nil {
 				targetSha, targetVersion = hp.Sha, hp.Version
 			} else if it.SourceSha != "" {
-				targetSha, targetVersion = it.SourceSha, fmt.Sprintf("v%d", it.Major)
+				targetSha, targetVersion = it.SourceSha, fmt.Sprintf("%sv%d", it.Family, it.Major)
 			} else {
 				for _, t := range st.Tags {
-					if t.Version == fmt.Sprintf("v%d", it.Major) {
+					if t.Version == fmt.Sprintf("%sv%d", it.Family, it.Major) {
 						targetSha, targetVersion = t.Sha, t.Version
 						break
 					}

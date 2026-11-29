@@ -85,7 +85,7 @@ func (f *fakeClient) SetReleaseLatest(_ context.Context, id int64) error {
 	return f.setLatest
 }
 func (f *fakeClient) TagProtection(context.Context, string) ([]string, error) { return nil, nil }
-func (f *fakeClient) CreateReleaseWithLatest(_ context.Context, tag string, draft bool, ml *bool) (state.ReleaseResult, error) {
+func (f *fakeClient) CreateReleaseWithLatest(_ context.Context, tag string, draft bool, ml *bool, _ string) (state.ReleaseResult, error) {
 	f.createRelCalls = append(f.createRelCalls, relCall{tag, draft, ml})
 	return f.createRelease, f.createErr
 }

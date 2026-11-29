@@ -139,7 +139,7 @@ func (c *Client) PublishRelease(context.Context, int64, *bool) (state.ReleaseRes
 	return skipped(), nil
 }
 
-func (c *Client) CreateReleaseWithLatest(context.Context, string, bool, *bool) (state.ReleaseResult, error) {
+func (c *Client) CreateReleaseWithLatest(context.Context, string, bool, *bool, string) (state.ReleaseResult, error) {
 	return skipped(), nil
 }
 
@@ -162,9 +162,7 @@ func (c *Client) RepublishRelease(context.Context, string, *bool) state.Republis
 func (c *Client) TagRulesets(context.Context, string) ([]state.Ruleset, error) { return nil, nil }
 
 var (
-	reLatest  = regexp.MustCompile(`^latest$`)
-	reVersion = regexp.MustCompile(`^v\d+(\.\d+){0,2}$`)
-	reRemote  = regexp.MustCompile(`^(?:[a-z+]+://)?(?:[^@/]+@)?([^/:]+)(?::\d+)?[/:]([^/]+)/([^/]+?)(?:\.git)?/?$`)
+	reRemote = regexp.MustCompile(`^(?:[a-z+]+://)?(?:[^@/]+@)?([^/:]+)(?::\d+)?[/:]([^/]+)/([^/]+?)(?:\.git)?/?$`)
 )
 
 type rawRef struct{ name, sha string }
@@ -235,7 +233,7 @@ func Load(ctx context.Context, dir string, cfg state.Config) (*state.State, []st
 		switch {
 		case !ok:
 			branches = append(branches, newRef(name, "refs/heads/"+name, r.sha, state.TypeBranch, cfg))
-			if isVersionOrLatest(name) {
+			if isVersionOrLatest(name, &cfg) {
 				warnings = append(warnings, fmt.Sprintf("branch %s only exists as origin/%s; using the origin commit", name, name))
 			}
 		case local != r.sha:
@@ -250,7 +248,7 @@ func Load(ctx context.Context, dir string, cfg state.Config) (*state.State, []st
 	}
 
 	st := state.New()
-	st.Tags, st.Branches = splitVersionRefs(tags), splitVersionRefs(branches)
+	st.Tags, st.Branches = splitVersionRefs(tags, &cfg), splitVersionRefs(branches, &cfg)
 	if url, err := c.git(ctx, "remote", "get-url", "origin"); err == nil {
 		if m := reRemote.FindStringSubmatch(url); m != nil {
 			st.Host, st.Owner, st.Repo = m[1], m[2], m[3]
@@ -274,24 +272,19 @@ func newRef(name, ref, sha, typ string, cfg state.Config) *state.VersionRef {
 	return v
 }
 
-func isVersionOrLatest(name string) bool {
-	return reVersion.MatchString(name) || reLatest.MatchString(name)
+func isVersionOrLatest(name string, cfg *state.Config) bool {
+	r := state.NewVersionRef(name, "", "", "")
+	s := name[len(r.Family):]
+	return cfg.AllowsFamily(r.Family) && (r.IsLatest || (strings.HasPrefix(s, "v") && (r.IsMajor || r.IsMinor || r.IsPatch)))
 }
 
-// splitVersionRefs keeps version refs (vN, vN.N, vN.N.N) and at most one 'latest'.
-func splitVersionRefs(all []*state.VersionRef) []*state.VersionRef {
+// splitVersionRefs keeps version and latest refs from every family.
+func splitVersionRefs(all []*state.VersionRef, cfg *state.Config) []*state.VersionRef {
 	var out []*state.VersionRef
-	var latest *state.VersionRef
 	for _, r := range all {
-		switch {
-		case reVersion.MatchString(r.Version):
+		if isVersionOrLatest(r.Version, cfg) {
 			out = append(out, r)
-		case latest == nil && reLatest.MatchString(r.Version):
-			latest = r
 		}
-	}
-	if latest != nil {
-		out = append(out, latest)
 	}
 	return out
 }
