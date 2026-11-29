@@ -10,9 +10,13 @@ import (
 
 // Shared helpers for the version_tracking rules.
 
-type majorItem struct{ Major int }
+type majorItem struct {
+	Family string
+	Major  int
+}
 
 type minorItem struct {
+	Family       string
 	Major, Minor int
 	SourceSha    string // set when the minor is derived from a major ref without patches
 }
@@ -53,44 +57,53 @@ func refExists(st *state.State, version string) bool {
 }
 
 func missingMajors(st *state.State, cfg *state.Config) []any {
-	seen := map[int]bool{}
-	var majors []int
+	seen := map[majorItem]bool{}
+	var majors []majorItem
 	for _, p := range eligiblePatches(st, cfg) {
-		if !seen[p.Major] {
-			seen[p.Major] = true
-			majors = append(majors, p.Major)
+		k := majorItem{Family: p.Family, Major: p.Major}
+		if !seen[k] {
+			seen[k] = true
+			majors = append(majors, k)
 		}
 	}
-	sort.Ints(majors)
+	sort.Slice(majors, func(i, j int) bool {
+		if majors[i].Family != majors[j].Family {
+			return majors[i].Family < majors[j].Family
+		}
+		return majors[i].Major < majors[j].Major
+	})
 	var out []any
 	for _, m := range majors {
-		if !refExists(st, fmt.Sprintf("v%d", m)) {
-			out = append(out, majorItem{Major: m})
+		if !refExists(st, fmt.Sprintf("%sv%d", m.Family, m.Major)) {
+			out = append(out, m)
 		}
 	}
 	return out
 }
 
 func missingMinorsFromPatches(st *state.State, cfg *state.Config) []minorItem {
-	seen := map[[2]int]bool{}
-	var keys [][2]int
+	seen := map[minorItem]bool{}
+	var keys []minorItem
 	for _, p := range eligiblePatches(st, cfg) {
-		k := [2]int{p.Major, p.Minor}
+		k := minorItem{Family: p.Family, Major: p.Major, Minor: p.Minor}
 		if !seen[k] {
 			seen[k] = true
 			keys = append(keys, k)
 		}
 	}
 	sort.Slice(keys, func(i, j int) bool {
-		if keys[i][0] != keys[j][0] {
-			return keys[i][0] < keys[j][0]
+		if keys[i].Family != keys[j].Family {
+			return keys[i].Family < keys[j].Family
 		}
-		return keys[i][1] < keys[j][1]
+		if keys[i].Major != keys[j].Major {
+			return keys[i].Major < keys[j].Major
+		}
+		return keys[i].Minor < keys[j].Minor
 	})
 	var out []minorItem
 	for _, k := range keys {
-		if !refExists(st, fmt.Sprintf("v%d.%d", k[0], k[1])) {
-			out = append(out, minorItem{Major: k[0], Minor: k[1]})
+		if !refExists(st, fmt.Sprintf("%sv%d.%d", k.Family, k.Major, k.Minor)) {
+			out = append(out, k)
 		}
 	}
 	return out
@@ -112,19 +125,19 @@ func versionOf(v *state.VersionRef) string {
 
 func majorTracksCheck(item any, st *state.State, cfg *state.Config) bool {
 	v := item.(*state.VersionRef)
-	hp := HighestPatchForMajor(st, v.Major, cfg.IgnorePreviewReleases)
+	hp := highestPatchForMajor(st, v.Family, v.Major, cfg.IgnorePreviewReleases)
 	return hp == nil || v.Sha == hp.Sha
 }
 
 func minorTracksCheck(item any, st *state.State, cfg *state.Config) bool {
 	v := item.(*state.VersionRef)
-	hp := HighestPatchForMinor(st, v.Major, v.Minor, cfg.IgnorePreviewReleases)
+	hp := highestPatchForMinor(st, v.Family, v.Major, v.Minor, cfg.IgnorePreviewReleases)
 	return hp == nil || v.Sha == hp.Sha
 }
 
 func majorTracksIssue(item any, st *state.State, cfg *state.Config, branch bool) *state.Issue {
 	v := item.(*state.VersionRef)
-	hp := HighestPatchForMajor(st, v.Major, cfg.IgnorePreviewReleases)
+	hp := highestPatchForMajor(st, v.Family, v.Major, cfg.IgnorePreviewReleases)
 	finding := "major_tag_wrong_target"
 	if branch {
 		finding = "major_branch_wrong_target"
@@ -134,7 +147,7 @@ func majorTracksIssue(item any, st *state.State, cfg *state.Config, branch bool)
 
 func minorTracksIssue(item any, st *state.State, cfg *state.Config, branch bool) *state.Issue {
 	v := item.(*state.VersionRef)
-	hp := HighestPatchForMinor(st, v.Major, v.Minor, cfg.IgnorePreviewReleases)
+	hp := highestPatchForMinor(st, v.Family, v.Major, v.Minor, cfg.IgnorePreviewReleases)
 	finding := "minor_tag_wrong_target"
 	if branch {
 		finding = "minor_branch_wrong_target"
@@ -157,9 +170,9 @@ func trackIssue(typ, severity string, v, hp *state.VersionRef, branch bool) *sta
 }
 
 func majorMissingIssue(item any, st *state.State, cfg *state.Config, branch bool) *state.Issue {
-	major := item.(majorItem).Major
-	version := fmt.Sprintf("v%d", major)
-	hp := HighestPatchForMajor(st, major, cfg.IgnorePreviewReleases)
+	it := item.(majorItem)
+	version := fmt.Sprintf("%sv%d", it.Family, it.Major)
+	hp := highestPatchForMajor(st, it.Family, it.Major, cfg.IgnorePreviewReleases)
 	prefix := ""
 	if branch {
 		prefix = "Major version branch "

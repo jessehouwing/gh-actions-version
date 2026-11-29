@@ -22,7 +22,8 @@ rule, with no reason, no scope and no expiry. That is too coarse for the cases i
 
 ## Version patterns
 
-Used everywhere below. Unchanged from today: exact `vX`, `vX.Y`, `vX.Y.Z`, and wildcards `vX.*`, `vX.Y.*`.
+Used everywhere below: exact `vX`, `vX.Y`, `vX.Y.Z`, `latest`, and wildcards `vX.*`, `vX.Y.*`.
+Patterns can include an opted-in action path, for example `build/v1.*` or `build/latest`.
 Prerelease status is never part of a pattern; it comes from the GitHub Release.
 
 ## Config file

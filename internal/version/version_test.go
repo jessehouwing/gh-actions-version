@@ -53,6 +53,13 @@ func TestConvertTo(t *testing.T) {
 }
 
 func TestIsValidPattern(t *testing.T) {
+	t.Run("supports path-prefixed patterns", func(t *testing.T) {
+		for _, p := range []string{"action/v1", "action/nested/v1.2.*", "action/v1.2.3"} {
+			if !IsValidPattern(p) {
+				t.Errorf("expected valid pattern %q", p)
+			}
+		}
+	})
 	t.Run("Should accept valid patterns", func(t *testing.T) {
 		for _, p := range []string{"v1", "v2", "v10", "v1.0", "v1.1", "v10.20", "v1.0.0", "v1.2.3", "v10.20.30", "v1.*", "v2.*", "v1.0.*", "v1.2.*"} {
 			t.Run("Should accept '"+p+"' as valid", func(t *testing.T) {

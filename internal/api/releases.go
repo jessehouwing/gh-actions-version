@@ -188,12 +188,15 @@ func makeLatestValue(b *bool) string {
 // CreateRelease creates a release. The release is a draft when draft is set and autoPublish is
 // not; autoPublish creates it published (immutable) immediately.
 func (c *Client) CreateRelease(ctx context.Context, tag string, draft bool, autoPublish bool) (state.ReleaseResult, error) {
-	return c.CreateReleaseWithLatest(ctx, tag, draft && !autoPublish, nil)
+	return c.CreateReleaseWithLatest(ctx, tag, draft && !autoPublish, nil, "")
 }
 
 // CreateReleaseWithOptions is New-GitHubRelease including make_latest.
-func (c *Client) CreateReleaseWithLatest(ctx context.Context, tag string, draft bool, makeLatest *bool) (state.ReleaseResult, error) {
+func (c *Client) CreateReleaseWithLatest(ctx context.Context, tag string, draft bool, makeLatest *bool, targetSha string) (state.ReleaseResult, error) {
 	body := map[string]any{"tag_name": tag, "name": tag, "body": "Release " + tag, "draft": draft}
+	if targetSha != "" {
+		body["target_commitish"] = targetSha
+	}
 	if makeLatest != nil {
 		body["make_latest"] = makeLatestValue(makeLatest)
 	}

@@ -104,6 +104,7 @@ type Config struct {
 	CheckMarketplace            string                `json:"checkMarketplace"`
 	IgnorePreviewReleases       bool                  `json:"ignorePreviewReleases"`
 	FloatingVersionsUse         string                `json:"floatingVersionsUse"`
+	VersionRefPrefixes          []string              `json:"versionRefPrefixes,omitempty"`
 	AutoFix                     bool                  `json:"autoFix"`
 	AllowDestructiveTagDeletion bool                  `json:"allowDestructiveTagDeletion"`
 	IgnoreVersions              []string              `json:"ignoreVersions"`
@@ -353,7 +354,8 @@ func buildConfig(cfg state.Config) Config {
 		CheckMinorVersion: cfg.CheckMinorVersion, CheckReleases: cfg.CheckReleases,
 		CheckReleaseImmutability: cfg.CheckImmutability, CheckMarketplace: cfg.CheckMarketplace,
 		IgnorePreviewReleases: cfg.IgnorePreviewReleases, FloatingVersionsUse: cfg.FloatingVersionsUse,
-		AutoFix: cfg.AutoFix, AllowDestructiveTagDeletion: cfg.AllowDestructiveTagDeletion,
+		VersionRefPrefixes: append([]string(nil), cfg.VersionRefPrefixes...),
+		AutoFix:            cfg.AutoFix, AllowDestructiveTagDeletion: cfg.AllowDestructiveTagDeletion,
 		IgnoreVersions: append([]string{}, cfg.IgnoreVersions...),
 		Rules:          map[string]RulePolicy{}, Sources: cloneSources(cfg.Sources),
 	}

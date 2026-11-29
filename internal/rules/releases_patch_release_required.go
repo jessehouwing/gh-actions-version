@@ -41,15 +41,15 @@ func init() {
 			}
 
 			for _, f := range refs {
-				if f.IsPatch || f.Version == "latest" || f.IsIgnored {
+				if f.IsPatch || f.IsLatest || f.IsIgnored {
 					continue
 				}
 				var expected string
 				switch {
 				case f.IsMajor:
-					expected = fmt.Sprintf("v%d.0.0", f.Major)
+					expected = fmt.Sprintf("%sv%d.0.0", f.Family, f.Major)
 				case f.IsMinor:
-					expected = fmt.Sprintf("v%d.%d.0", f.Major, f.Minor)
+					expected = fmt.Sprintf("%sv%d.%d.0", f.Family, f.Major, f.Minor)
 				default:
 					continue
 				}
@@ -60,7 +60,7 @@ func init() {
 				// Any existing patch in the floating scope satisfies it; those are validated above.
 				hasPatch := false
 				for _, p := range allPatches {
-					if p.IsIgnored {
+					if p.IsIgnored || p.Family != f.Family {
 						continue
 					}
 					if (f.IsMajor && p.Major == f.Major) || (f.IsMinor && p.Major == f.Major && p.Minor == f.Minor) {

@@ -10,6 +10,130 @@ import (
 // push is the manual command that creates/updates a ref (PowerShell: "git push origin <sha>:refs/tags/v1").
 func push(sha, ref string) string { return "git push origin " + sha + ":" + ref }
 
+func TestPathPrefixedVersionFamilies(t *testing.T) {
+	paths := func(c *state.Config) { c.VersionRefPrefixes = []string{"build", "verify", "verify/nested"} }
+	t.Run("floating versions track only their own family", func(t *testing.T) {
+		r := newRepo().
+			tag(c1, "v1", "v1.0", "v1.0.0", "build/v1", "build/v1.0", "build/v1.0.0").
+			tag(c2, "verify/nested/v1", "verify/nested/v1.0", "verify/nested/v1.0.1")
+		if st := validate(t, r, tagCfg(paths)); len(st.Issues) != 0 {
+			t.Fatalf("unexpected cross-family findings: %s", messages(st))
+		}
+	})
+	t.Run("missing and outdated aliases use the correct family and commit", func(t *testing.T) {
+		r := newRepo().tag(c1, "build/v1", "build/v1.0", "build/v1.0.0").
+			tag(c2, "build/v1.0.1", "verify/v1.2.3")
+		cmds := commands(validate(t, r, tagCfg(paths)))
+		has(t, cmds, push(c2, "refs/tags/build/v1")+" --force")
+		has(t, cmds, push(c2, "refs/tags/build/v1.0")+" --force")
+		has(t, cmds, push(c2, "refs/tags/verify/v1")+"\n")
+		has(t, cmds, push(c2, "refs/tags/verify/v1.2")+"\n")
+		hasNot(t, cmds, push(c2, "refs/tags/v1"))
+	})
+	t.Run("missing patch and release stay in their family", func(t *testing.T) {
+		r := newRepo().tag(c1, "build/v1").tag(c2, "verify/v1.0.0")
+		cmds := commands(validate(t, r, tagCfg(paths)))
+		has(t, cmds, push(c1, "refs/tags/build/v1.0.0"))
+	})
+	t.Run("branch aliases are created within each family", func(t *testing.T) {
+		r := newRepo().tag(c1, "build/v1.2.3").tag(c2, "verify/v1.2.4")
+		cmds := commands(validate(t, r, tagCfg(paths, floating("branches"))))
+		has(t, cmds, push(c1, "refs/heads/build/v1"))
+		has(t, cmds, push(c2, "refs/heads/verify/v1.2"))
+	})
+	t.Run("latest refs track their own families", func(t *testing.T) {
+		r := newRepo().tag(c1, "build/latest", "build/v1", "build/v1.0", "build/v1.0.0").
+			tag(c2, "verify/latest", "verify/v2", "verify/v2.0", "verify/v2.0.0")
+		r.tag(c1, "build/v1.0.1")
+		r.tags["build/latest"] = c2
+		cmds := commands(validate(t, r, tagCfg(paths)))
+		has(t, cmds, push(c1, "refs/tags/build/latest")+" --force")
+		hasNot(t, cmds, "refs/tags/verify/latest")
+	})
+	t.Run("release checks do not mix families", func(t *testing.T) {
+		r := newRepo().tag(c1, "build/v1").tag(c2, "verify/v1.0.0")
+		st := validate(t, r, relCfg(paths, immutability("none")))
+		found := false
+		for _, issue := range st.Issues {
+			if issue.Finding == "release_missing" && issue.Version == "build/v1.0.0" {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("missing build release finding: %s", messages(st))
+		}
+	})
+	t.Run("unconfigured paths are ignored", func(t *testing.T) {
+		r := newRepo().branch(c1, "release/v1.2.3").tag(c2, "build/v1.0.0")
+		if st := validate(t, r, tagCfg()); len(st.Issues) != 0 {
+			t.Fatalf("unexpected findings for unconfigured paths: %s", messages(st))
+		}
+	})
+	t.Run("duplicate latest ref fixes the selected family only", func(t *testing.T) {
+		r := newRepo().tag(c1, "build/latest", "build/v1", "build/v1.0", "build/v1.0.0").
+			branch(c2, "build/latest", "release/v1.2.3")
+		st := validate(t, r, tagCfg(paths))
+		cmds := commands(st)
+		has(t, cmds, "git push origin :refs/heads/build/latest")
+		hasNot(t, cmds, "release/v1.2.3")
+	})
+	t.Run("unconfigured releases cannot be fixed", func(t *testing.T) {
+		r := newRepo().tag(c1, "release/v1", "release/v1.0.0")
+		r.release("release/v1")
+		r.release("release/v1.0.0", draft)
+		st := validate(t, r, relCfg())
+		fixAll(t, r, st)
+		if len(st.Issues) != 0 || len(r.writes) != 0 {
+			t.Fatalf("unconfigured release was modified: issues=%s writes=%v", messages(st), r.writes)
+		}
+	})
+	t.Run("configured floating and draft releases are checked", func(t *testing.T) {
+		r := newRepo().tag(c1, "build/v1", "build/v1.0", "build/v1.0.0")
+		r.release("build/v1")
+		r.release("build/v1.0.0", draft)
+		st := validate(t, r, relCfg(paths))
+		if len(issuesOfType(st, "mutable_floating_release")) != 1 || len(issuesOfType(st, "release_is_draft")) != 1 {
+			t.Fatalf("expected release findings: %s", messages(st))
+		}
+		if len(issuesOfType(st, "latest_release_wrong")) != 0 {
+			t.Fatalf("prefixed release should not determine repository latest: %s", messages(st))
+		}
+	})
+	t.Run("prefixed version suffixes are not supported", func(t *testing.T) {
+		r := newRepo().tag(c1, "build/v1.0.0-beta")
+		r.release("build/v1.0.0-beta", draft)
+		st := validate(t, r, relCfg(paths))
+		if len(st.Issues) != 0 {
+			t.Fatalf("unsupported prefixed release was validated: %s", messages(st))
+		}
+	})
+	t.Run("prereleases and selection ignores remain family-specific", func(t *testing.T) {
+		r := newRepo().tag(c1, "build/v1", "build/v1.0", "build/v1.0.0").
+			tag(c2, "build/v1.0.1", "verify/v1.0.9", "verify/v1", "verify/v1.0")
+		r.release("build/v1.0.1", prerelease)
+		cfg := tagCfg(paths, ignorePreview(true))
+		cfg.IgnoreEntries = []state.IgnoreEntry{{Versions: []string{"verify/v1.*"}, Scope: "selection"}}
+		st := validate(t, r, cfg)
+		for _, issue := range st.Issues {
+			if (issue.Finding == "major_tag_wrong_target" || issue.Finding == "minor_tag_wrong_target") && issue.Version == "build/v1" {
+				t.Fatalf("prerelease or other family selected: %s", messages(st))
+			}
+		}
+	})
+	t.Run("conversion targets the same family", func(t *testing.T) {
+		r := newRepo().branch(c1, "build/v1").tag(c1, "build/v1.0.0").
+			tag(c2, "verify/v1.0.9", "verify/v1", "verify/v1.0")
+		st := validate(t, r, tagCfg(paths))
+		for _, issue := range st.Issues {
+			if issue.Finding == "floating_ref_should_be_tag" && issue.Version == "build/v1" {
+				hasNot(t, issue.Message, "WARNING: Conversion will change SHA")
+				return
+			}
+		}
+		t.Fatal("expected build branch conversion")
+	})
+}
+
 // TestSemVerChecker ports tests/e2e/SemVerValidation.Tests.ps1 "SemVer Checker" (ref validation scenarios).
 func TestSemVerChecker(t *testing.T) {
 	t.Run("When repo only has a minor version tag (e.g., v1.1)", func(t *testing.T) {

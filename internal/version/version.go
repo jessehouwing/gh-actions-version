@@ -62,11 +62,11 @@ func ConvertTo(value string) (Version, error) {
 	return Version{n[0], n[1], n[2]}, nil
 }
 
-var validPattern = regexp.MustCompile(`^v\d{1,10}(\.\d{1,10}){0,2}(\.\*)?$`)
+var validPattern = regexp.MustCompile(`^(?:[^/\s*?~^:\[\\]+/)*(?:v\d{1,10}(\.\d{1,10}){0,2}(\.\*)?|latest)$`)
 
 // IsValidPattern validates an ignore-versions pattern (Test-ValidVersionPattern).
 func IsValidPattern(pattern string) bool {
-	if len(pattern) > 50 {
+	if len(pattern) > 255 {
 		return false
 	}
 	return validPattern.MatchString(pattern)

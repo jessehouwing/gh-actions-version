@@ -30,7 +30,7 @@ func (a *CreateReleaseAction) Execute(ctx context.Context, st *state.State, c st
 		desc = "Create and publish release"
 	}
 	outf("Auto-fix: %s for %s", desc, a.TagName)
-	res, err := c.CreateReleaseWithLatest(ctx, a.TagName, draft, a.MakeLatest)
+	res, err := c.CreateReleaseWithLatest(ctx, a.TagName, draft, a.MakeLatest, a.TargetSha)
 	if err == nil && res.Success {
 		outf("✓ Success: %s for %s", desc, a.TagName)
 		return true

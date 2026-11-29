@@ -47,6 +47,22 @@ gh actions-version verify -R owner/repo # run against another repository
 
 Prerelease status comes only from the GitHub Release API, never from tag suffixes.
 
+For repositories with multiple actions, opt in to each version-tag prefix in `action-version.yml`:
+
+```yaml
+version-ref-prefixes: [build, tools/verify]
+```
+
+For example, `uses: owner/repo/build@build/v1` tracks `build/v1.2.3`, independently of
+`tools/verify/v1.2.3` and unprefixed versions. Major, minor and optional `latest` refs
+(such as `build/latest`) stay within their own family. Unlisted paths, including release
+branches, are ignored. Prefixes need not match action directories. They may contain
+letters, numbers, `.`, `_`, `+`, `-` and `/`;
+they must be valid relative Git ref prefixes and cannot begin with `-`.
+Ignore patterns can include paths, for example `build/v1.*`.
+GitHub has only one repository-wide latest release; its latest-release rule considers only
+unprefixed patch versions.
+
 ## Commands and output
 
 | Command or flag | Behavior |

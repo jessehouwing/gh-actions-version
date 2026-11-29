@@ -19,6 +19,10 @@ version: 1
 # that cannot pin tags. Allowed: tags, branches.
 floating-versions-use: tags
 
+# Opt in to independent version families using exact tag and branch prefixes.
+# For example, version-ref-prefixes: [build, tools/verify] enables build/v1 and tools/verify/v1.
+version-ref-prefixes: []
+
 # Whether releases marked as prerelease can be selected as the latest patch for a floating ref.
 preview: exclude
 
@@ -66,7 +70,7 @@ concerns:
     level: error
     fix: auto
   # Every patch needs a GitHub Release, floating versions must not have releases, and the highest
-  # patch is the "latest" release. Override with --level releases=LEVEL.
+  # unprefixed patch is the repository's "latest" release. Override with --level releases=LEVEL.
   releases:
     level: error
     fix: auto

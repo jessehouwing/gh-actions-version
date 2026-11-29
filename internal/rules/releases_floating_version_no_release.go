@@ -2,6 +2,7 @@ package rules
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/jessehouwing/gh-actions-version/internal/actions"
 	"github.com/jessehouwing/gh-actions-version/internal/state"
@@ -26,7 +27,8 @@ func init() {
 				if r.IsIgnored {
 					continue
 				}
-				if majorTagRe.MatchString(r.TagName) || minorTagRe.MatchString(r.TagName) || r.TagName == "latest" {
+				ref := state.NewVersionRef(r.TagName, "", "", "")
+				if ref.IsLatest || (strings.HasPrefix(r.TagName[len(ref.Family):], "v") && (ref.IsMajor || ref.IsMinor)) {
 					items = append(items, r)
 				}
 			}

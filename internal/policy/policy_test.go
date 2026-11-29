@@ -2,6 +2,8 @@ package policy
 
 import (
 	"context"
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -9,6 +11,24 @@ import (
 	"github.com/jessehouwing/gh-actions-version/internal/rules"
 	"github.com/jessehouwing/gh-actions-version/internal/state"
 )
+
+func TestVersionRefPrefixesPolicy(t *testing.T) {
+	p, err := Parse([]byte("version-ref-prefixes: [build, tools/verify]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.MarkSource("file:action-version.yml")
+	cfg := options.DefaultConfig()
+	Merge(Default(), p).Apply(&cfg, Pinned{})
+	if !reflect.DeepEqual(cfg.VersionRefPrefixes, []string{"build", "tools/verify"}) || cfg.Sources["version-ref-prefixes"] != "file:action-version.yml" {
+		t.Fatalf("prefixes=%v sources=%v", cfg.VersionRefPrefixes, cfg.Sources)
+	}
+	for _, path := range []string{"", "/build", "build/", "a//b", ".", "..", "a/../b", "a/*", "a/.git", "a.lock", "a;echo", "-action"} {
+		if _, err := Parse([]byte(fmt.Sprintf("version-ref-prefixes: [%q]", path))); err == nil {
+			t.Errorf("expected invalid path %q", path)
+		}
+	}
+}
 
 func TestEveryRuleBelongsToOneConcern(t *testing.T) {
 	seen := map[string]string{}

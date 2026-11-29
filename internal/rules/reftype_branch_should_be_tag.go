@@ -21,9 +21,9 @@ func conversionTarget(ref *state.VersionRef, st *state.State, cfg *state.Config)
 	var highestPatch *state.VersionRef
 	switch {
 	case ref.IsMajor:
-		highestPatch = HighestPatchForMajor(st, ref.Major, exclude)
+		highestPatch = highestPatchForMajor(st, ref.Family, ref.Major, exclude)
 	case ref.IsMinor:
-		highestPatch = HighestPatchForMinor(st, ref.Major, ref.Minor, exclude)
+		highestPatch = highestPatchForMinor(st, ref.Family, ref.Major, ref.Minor, exclude)
 	}
 	if highestPatch != nil {
 		return highestPatch.Sha

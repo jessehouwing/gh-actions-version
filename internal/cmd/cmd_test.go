@@ -22,6 +22,41 @@ type result struct {
 	out, err string
 }
 
+func TestVersionRefPrefixesPolicyEndToEnd(t *testing.T) {
+	gh := testutil.NewGitHub(t).
+		Tag(c1, "build/v1", "build/v1.0", "build/v1.0.0").
+		Tag(c2, "build/v1.0.1").
+		Branch(c1, "release/v1.2.3").
+		File("action-version.yml", "version-ref-prefixes: [build]\n")
+	env := newEnv(t, gh)
+	path := filepath.Join(t.TempDir(), "findings.json")
+	verify := env.runRaw("verify", "-R", "o/r", "--output=json", "--save", path,
+		"--level=releases=none", "--level=immutability=none", "--level=marketplace=none")
+	if verify.code != ExitValidation {
+		t.Fatalf("verify exit %d: %s", verify.code, verify.all())
+	}
+	json := verify.json(t)
+	config := json["config"].(map[string]any)
+	paths := config["versionRefPrefixes"].([]any)
+	if len(paths) != 1 || paths[0] != "build" {
+		t.Fatalf("version ref prefixes missing from report: %v", config)
+	}
+	for _, entry := range json["refs"].(map[string]any)["branches"].([]any) {
+		if entry.(map[string]any)["name"] == "release/v1.2.3" {
+			t.Fatal("unconfigured release branch included")
+		}
+	}
+	fix := env.runRaw("fix", "-R", "o/r", "--from", path, "--mode=auto", "--no-verify-after")
+	if fix.code != 0 {
+		t.Fatalf("fix exit %d: %s", fix.code, fix.all())
+	}
+	for _, name := range []string{"build/v1", "build/v1.0"} {
+		if got := gh.TagSha(name); got != c2 {
+			t.Errorf("%s = %s, want %s", name, got, c2)
+		}
+	}
+}
+
 func TestParseLevelOverridesTracksFlagSources(t *testing.T) {
 	over, err := parseLevelOverrides(
 		[]string{"major=warning"},

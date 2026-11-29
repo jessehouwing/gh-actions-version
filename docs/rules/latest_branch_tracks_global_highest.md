@@ -2,7 +2,7 @@
 
 ## What This Rule Checks
 
-This rule verifies that the "latest" branch points to the same commit SHA as the global highest patch version across all major versions.
+This rule verifies that each "latest" branch points to the highest patch in its own version family. For an opted-in path, `build/latest` tracks `build/vX.Y.Z` independently of the unprefixed `latest` branch.
 
 ## Why This Is An Issue
 

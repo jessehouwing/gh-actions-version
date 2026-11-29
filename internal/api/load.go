@@ -2,15 +2,9 @@ package api
 
 import (
 	"context"
-	"regexp"
 
 	"github.com/jessehouwing/gh-actions-version/internal/rules"
 	"github.com/jessehouwing/gh-actions-version/internal/state"
-)
-
-var (
-	reLatest  = regexp.MustCompile(`^latest$`)
-	reVersion = regexp.MustCompile(`^v\d+(\.\d+){0,2}$`)
 )
 
 var _ rules.MarketplaceSource = (*Client)(nil)
@@ -59,7 +53,7 @@ func Load(ctx context.Context, c *Client, cfg state.Config) (*state.State, error
 	if err != nil {
 		return nil, err
 	}
-	st.Tags, st.Branches = splitVersionRefs(tags), splitVersionRefs(branches)
+	st.Tags, st.Branches = splitVersionRefs(tags, &cfg), splitVersionRefs(branches, &cfg)
 	c.TrackRefs(tags...)
 	c.TrackRefs(branches...)
 
@@ -95,20 +89,14 @@ func Load(ctx context.Context, c *Client, cfg state.Config) (*state.State, error
 	return st, nil
 }
 
-// splitVersionRefs keeps version refs (vN, vN.N, vN.N.N) and appends at most one 'latest'.
-func splitVersionRefs(all []*state.VersionRef) []*state.VersionRef {
+// splitVersionRefs keeps version and latest refs, including path-prefixed families.
+func splitVersionRefs(all []*state.VersionRef, cfg *state.Config) []*state.VersionRef {
 	var out []*state.VersionRef
-	var latest *state.VersionRef
 	for _, r := range all {
-		switch {
-		case reVersion.MatchString(r.Version):
+		name := r.Version[len(r.Family):]
+		if cfg.AllowsFamily(r.Family) && (r.IsLatest || (len(name) > 0 && name[0] == 'v' && (r.IsMajor || r.IsMinor || r.IsPatch))) {
 			out = append(out, r)
-		case latest == nil && reLatest.MatchString(r.Version):
-			latest = r
 		}
-	}
-	if latest != nil {
-		out = append(out, latest)
 	}
 	return out
 }

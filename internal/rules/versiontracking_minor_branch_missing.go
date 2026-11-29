@@ -27,8 +27,8 @@ func init() {
 		Check: func(any, *state.State, *state.Config) bool { return false },
 		CreateIssue: func(item any, st *state.State, cfg *state.Config) *state.Issue {
 			it := item.(minorItem)
-			version := fmt.Sprintf("v%d.%d", it.Major, it.Minor)
-			hp := HighestPatchForMinor(st, it.Major, it.Minor, cfg.IgnorePreviewReleases)
+			version := fmt.Sprintf("%sv%d.%d", it.Family, it.Major, it.Minor)
+			hp := highestPatchForMinor(st, it.Family, it.Major, it.Minor, cfg.IgnorePreviewReleases)
 			issue := state.NewIssue("minor_branch_missing", minorSeverity(cfg),
 				fmt.Sprintf("Minor version branch %s does not exist. It should point to %s at %s", version, versionOf(hp), shaOf(hp)))
 			issue.Version = version

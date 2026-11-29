@@ -31,6 +31,12 @@ gh actions-version verify -R owner/repo # run against another repository
 
 Prerelease status comes only from the GitHub Release API, never from tag suffixes.
 
+To validate independent subdirectory action version families, list their exact prefixes in
+`action-version.yml`, for example `version-ref-prefixes: [build, tools/verify]`. This enables refs such as
+`build/v1.2.3`, `build/v1` and `build/latest`; unlisted paths are ignored. GitHub's single
+repository-wide latest release is selected from unprefixed versions only. See the
+[multi-action example](../README.md#what-it-checks).
+
 ## Commands and output
 
 | Command or flag | Behavior |

@@ -228,10 +228,21 @@ func groupFindings(group report.Group) []findingGroup {
 }
 
 func versionLess(a, b string) bool {
-	left, leftErr := version.ConvertTo(strings.TrimPrefix(a, "v"))
-	right, rightErr := version.ConvertTo(strings.TrimPrefix(b, "v"))
+	familyAndVersion := func(value string) (string, version.Version, error) {
+		family := ""
+		if i := strings.LastIndexByte(value, '/'); i >= 0 {
+			family, value = value[:i+1], value[i+1:]
+		}
+		v, err := version.ConvertTo(strings.TrimPrefix(value, "v"))
+		return family, v, err
+	}
+	leftFamily, left, leftErr := familyAndVersion(a)
+	rightFamily, right, rightErr := familyAndVersion(b)
 	switch {
 	case leftErr == nil && rightErr == nil:
+		if leftFamily != rightFamily {
+			return leftFamily < rightFamily
+		}
 		if comparison := left.Compare(right); comparison != 0 {
 			return comparison > 0
 		}

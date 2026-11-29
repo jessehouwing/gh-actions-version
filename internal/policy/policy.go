@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 
@@ -42,6 +43,7 @@ type Settings struct {
 type File struct {
 	Version                        int                 `yaml:"version"`
 	FloatingVersionsUse            string              `yaml:"floating-versions-use"`
+	VersionRefPrefixes             []string            `yaml:"version-ref-prefixes"`
 	Preview                        string              `yaml:"preview"`
 	PermanentlyDeleteImmutableTags string              `yaml:"permanently-delete-immutable-tags"`
 	IgnoreVersions                 []string            `yaml:"ignore-versions"`
@@ -124,6 +126,11 @@ func (f *File) validate() error {
 	}
 	if f.FloatingVersionsUse != "" && f.FloatingVersionsUse != "tags" && f.FloatingVersionsUse != "branches" {
 		errs = append(errs, fmt.Sprintf("floating-versions-use: %q is not tags or branches", f.FloatingVersionsUse))
+	}
+	for _, path := range f.VersionRefPrefixes {
+		if !validVersionRefPrefix(path) {
+			errs = append(errs, fmt.Sprintf("version-ref-prefixes: %q is not a valid relative ref prefix", path))
+		}
 	}
 	if f.Preview != "" && f.Preview != "include" && f.Preview != "exclude" {
 		errs = append(errs, fmt.Sprintf("preview: %q is not include or exclude", f.Preview))
@@ -218,6 +225,23 @@ func (f *File) validate() error {
 	return nil
 }
 
+func validVersionRefPrefix(path string) bool {
+	if path == "" || strings.ContainsAny(path, " ~^:?*[\\") || strings.Contains(path, "..") || strings.Contains(path, "@{") {
+		return false
+	}
+	for _, part := range strings.Split(path, "/") {
+		if part == "" || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".") || strings.HasSuffix(part, ".lock") {
+			return false
+		}
+		for _, r := range part {
+			if !unicode.IsLetter(r) && !unicode.IsNumber(r) && !strings.ContainsRune("._+-", r) {
+				return false
+			}
+		}
+	}
+	return !strings.HasPrefix(path, "-")
+}
+
 // MarkSource records the origin of each setting explicitly present in f.
 func (f *File) MarkSource(source string) {
 	if f.Sources == nil {
@@ -229,6 +253,9 @@ func (f *File) MarkSource(source string) {
 		}
 	}
 	mark("floating-versions-use", f.FloatingVersionsUse)
+	if f.VersionRefPrefixes != nil && (len(f.VersionRefPrefixes) > 0 || source != "default") {
+		f.Sources["version-ref-prefixes"] = source
+	}
 	mark("preview", f.Preview)
 	mark("permanently-delete-immutable-tags", f.PermanentlyDeleteImmutableTags)
 	if f.IgnoreVersions != nil {
@@ -281,6 +308,7 @@ func Merge(base, over *File) *File {
 	out := &File{
 		Version:                        base.Version,
 		FloatingVersionsUse:            base.FloatingVersionsUse,
+		VersionRefPrefixes:             base.VersionRefPrefixes,
 		Preview:                        base.Preview,
 		PermanentlyDeleteImmutableTags: base.PermanentlyDeleteImmutableTags,
 		IgnoreVersions:                 base.IgnoreVersions,
@@ -291,6 +319,9 @@ func Merge(base, over *File) *File {
 	}
 	if over.FloatingVersionsUse != "" {
 		out.FloatingVersionsUse = over.FloatingVersionsUse
+	}
+	if over.VersionRefPrefixes != nil {
+		out.VersionRefPrefixes = over.VersionRefPrefixes
 	}
 	if over.Preview != "" {
 		out.Preview = over.Preview
@@ -401,6 +432,7 @@ type Pinned struct {
 // Apply writes the policy into cfg, leaving pinned settings untouched.
 func (f *File) Apply(cfg *state.Config, pin Pinned) {
 	cfg.Sources = mergeSources(f.Sources, nil)
+	cfg.VersionRefPrefixes = append([]string(nil), f.VersionRefPrefixes...)
 	if cfg.Sources == nil {
 		cfg.Sources = map[string]string{}
 	}
